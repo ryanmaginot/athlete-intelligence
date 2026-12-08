@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Data: regenerate with fetch_data.py; don't redistribute
+out/
+*.csv
+!roster.csv
+
+# Secrets and local config
+.env
+*.pem
+*.p8
+snowflake.toml
+connections.toml
+
+# Mac
+.DS_Store
