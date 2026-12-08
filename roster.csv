@@ -1,0 +1,24 @@
+athlete_id,athlete_name,promotion,division,wiki_title
+1,Jon Jones,UFC,Heavyweight,Jon_Jones
+2,Tom Aspinall,UFC,Heavyweight,Tom_Aspinall
+3,Alex Pereira,UFC,Light Heavyweight,Alex_Pereira
+4,Dricus du Plessis,UFC,Middleweight,Dricus_du_Plessis
+5,Khamzat Chimaev,UFC,Middleweight,Khamzat_Chimaev
+6,Israel Adesanya,UFC,Middleweight,Israel_Adesanya
+7,Belal Muhammad,UFC,Welterweight,Belal_Muhammad
+8,Islam Makhachev,UFC,Lightweight,Islam_Makhachev
+9,Charles Oliveira,UFC,Lightweight,Charles_Oliveira
+10,Dustin Poirier,UFC,Lightweight,Dustin_Poirier
+11,Justin Gaethje,UFC,Lightweight,Justin_Gaethje
+12,Paddy Pimblett,UFC,Lightweight,Paddy_Pimblett
+13,Conor McGregor,UFC,Lightweight,Conor_McGregor
+14,Ilia Topuria,UFC,Featherweight,Ilia_Topuria
+15,Max Holloway,UFC,Featherweight,Max_Holloway
+16,Merab Dvalishvili,UFC,Bantamweight,Merab_Dvalishvili
+17,Sean O'Malley,UFC,Bantamweight,Sean_O%27Malley
+18,Alexandre Pantoja,UFC,Flyweight,Alexandre_Pantoja
+19,Kayla Harrison,UFC,Women's Bantamweight,Kayla_Harrison
+20,Julianna Pena,UFC,Women's Bantamweight,Julianna_Pe%C3%B1a
+21,Valentina Shevchenko,UFC,Women's Flyweight,Valentina_Shevchenko
+22,Alexa Grasso,UFC,Women's Flyweight,Alexa_Grasso
+23,Zhang Weili,UFC,Women's Strawweight,Zhang_Weili

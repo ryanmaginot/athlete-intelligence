@@ -1,0 +1,285 @@
+name: ATHLETE_INTELLIGENCE
+description: |
+  Unified athlete view combining fight performance (public UFC results), audience attention (public Wikipedia pageviews) and commercial deals (SYNTHETIC demo data). Use it to answer which athletes are performing, which are gaining audience, and which are under-sponsored.
+execute_as: OWNER
+tables:
+  - name: ATHLETES
+    description: One row per athlete on the roster. The unified athlete record every other dataset joins to.
+    base_table:
+      database: ATHLETE_INTEL
+      schema: CORE
+      table: ATHLETES
+    primary_key:
+      columns:
+        - ATHLETE_ID
+    dimensions:
+      - name: ATHLETE_ID
+        description: Stable athlete identifier.
+        expr: athlete_id
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: ATHLETE_NAME
+        description: Full name of the athlete.
+        expr: athlete_name
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+      - name: DIVISION
+        description: "Weight division, for example Lightweight or Womens Flyweight."
+        expr: division
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+      - name: PROMOTION
+        description: "Promotion the athlete competes in, for example UFC."
+        expr: promotion
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+  - name: AUDIENCE_TREND
+    description: "Audience momentum per athlete, the latest 3 months of pageviews against the 3 months before."
+    base_table:
+      definition: |-
+        WITH m AS (SELECT MAX(month) AS mx FROM ATHLETE_INTEL.CORE.PAGEVIEWS_MONTHLY) SELECT p.athlete_id,
+               SUM(IFF(p.month > DATEADD(month, -3, m.mx), p.views, 0)) AS views_last_3m,
+               SUM(IFF(p.month <= DATEADD(month, -3, m.mx) AND p.month > DATEADD(month, -6, m.mx), p.views, 0)) AS views_prior_3m
+        FROM ATHLETE_INTEL.CORE.PAGEVIEWS_MONTHLY p CROSS JOIN m GROUP BY p.athlete_id
+    primary_key:
+      columns:
+        - ATHLETE_ID
+    facts:
+      - name: VIEWS_LAST_3M
+        description: Pageviews in the latest 3 months of data.
+        expr: views_last_3m
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: VIEWS_PRIOR_3M
+        description: Pageviews in the 3 months before that.
+        expr: views_prior_3m
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+  - name: BOUTS
+    description: "One row per athlete per fight, from public UFC results."
+    base_table:
+      database: ATHLETE_INTEL
+      schema: CORE
+      table: BOUTS
+    primary_key:
+      columns:
+        - BOUT_ID
+    dimensions:
+      - name: BOUT_DATE
+        description: Date of the fight.
+        expr: bout_date
+        data_type: DATE
+        access_modifier: public_access
+      - name: METHOD
+        description: "How the fight ended, for example KO/TKO, SUB or a decision."
+        expr: method
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+      - name: RESULT
+        description: "Fight result for this athlete, W (win), L (loss) or D (draw or no contest)."
+        expr: result
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+    facts:
+      - name: IS_BOUT
+        description: 1 for every fight; summed to count fights.
+        expr: "1"
+        data_type: "NUMBER(1,0)"
+        access_modifier: public_access
+      - name: IS_FINISH_WIN
+        description: "1 if the athlete won by knockout, technical knockout or submission."
+        expr: is_finish_win
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: IS_TITLE_BOUT
+        description: 1 if the fight was for a title.
+        expr: is_title_bout
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: IS_WIN
+        description: 1 if the athlete won the fight.
+        expr: is_win
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+  - name: COMMERCIAL_STATUS
+    description: "Commercial status of each athlete today, the company definition (sponsorship data is SYNTHETIC)."
+    base_table:
+      definition: |-
+        SELECT a.athlete_id,
+               CASE
+                 WHEN COUNT(s.deal_id) = 0 THEN 'Never sponsored'
+                 WHEN SUM(IFF(CURRENT_DATE BETWEEN s.start_date AND s.end_date, s.annual_value_usd, 0)) = 0 THEN 'Lapsed'
+                 WHEN SUM(IFF(CURRENT_DATE BETWEEN s.start_date AND s.end_date, s.annual_value_usd, 0)) < 250000 THEN 'Low active value'
+                 ELSE 'Sponsored'
+               END AS commercial_status
+        FROM ATHLETE_INTEL.CORE.ATHLETES a LEFT JOIN ATHLETE_INTEL.CORE.SPONSORSHIPS s ON s.athlete_id = a.athlete_id GROUP BY a.athlete_id
+    primary_key:
+      columns:
+        - ATHLETE_ID
+    dimensions:
+      - name: COMMERCIAL_STATUS
+        description: |
+          Commercial tier of the athlete today. Never sponsored means no deals on record. Lapsed means past deals but none active today. Low active value means active deals worth less than 250,000 US dollars a year. Sponsored means active deals worth 250,000 US dollars a year or more.
+        expr: commercial_status
+        data_type: VARCHAR(16)
+        access_modifier: public_access
+      - name: IS_UNDER_SPONSORED
+        description: |
+          The company definition of under-sponsored. TRUE when the athlete is Never sponsored, Lapsed or Low active value. Use this field whenever a question asks about under-sponsored athletes or sponsorship opportunities.
+        expr: "commercial_status IN ('Never sponsored', 'Lapsed', 'Low active value')"
+        data_type: BOOLEAN
+        access_modifier: public_access
+  - name: PAGEVIEWS
+    description: "Monthly English Wikipedia pageviews per athlete, a public proxy for audience attention."
+    base_table:
+      database: ATHLETE_INTEL
+      schema: CORE
+      table: PAGEVIEWS_MONTHLY
+    primary_key:
+      columns:
+        - ATHLETE_ID
+        - MONTH
+    dimensions:
+      - name: MONTH
+        description: Calendar month of the pageviews.
+        expr: month
+        data_type: DATE
+        access_modifier: public_access
+    facts:
+      - name: VIEWS
+        description: Pageviews in the month.
+        expr: views
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+  - name: SPONSORSHIPS
+    description: "SYNTHETIC sponsorship deals per athlete, for demonstration only."
+    base_table:
+      database: ATHLETE_INTEL
+      schema: CORE
+      table: SPONSORSHIPS
+    primary_key:
+      columns:
+        - DEAL_ID
+    dimensions:
+      - name: SPONSOR_CATEGORY
+        description: "Category of the sponsor, for example Apparel or Energy drink."
+        expr: sponsor_category
+        data_type: VARCHAR(16777216)
+        access_modifier: public_access
+    facts:
+      - name: ACTIVE_VALUE_USD
+        description: "Annual deal value in US dollars if the deal is active today, otherwise 0."
+        expr: "IFF(CURRENT_DATE BETWEEN start_date AND end_date, annual_value_usd, 0)"
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: IS_ACTIVE
+        description: 1 if the deal is active today.
+        expr: "IFF(CURRENT_DATE BETWEEN start_date AND end_date, 1, 0)"
+        data_type: "NUMBER(1,0)"
+        access_modifier: public_access
+metrics:
+  - name: ACTIVE_SPONSORSHIPS
+    synonyms: []
+    description: Number of sponsorship deals active today (SYNTHETIC data).
+    expr: SUM(sponsorships.is_active)
+    access_modifier: public_access
+  - name: ACTIVE_SPONSORSHIP_VALUE_USD
+    synonyms: []
+    description: Annual value of sponsorship deals active today in US dollars (SYNTHETIC data). Low value means under-sponsored.
+    expr: SUM(sponsorships.active_value_usd)
+    access_modifier: public_access
+  - name: AUDIENCE_GROWTH
+    synonyms: []
+    description: |
+      Audience momentum, the company definition. Change in pageviews in the latest 3 months against the 3 months before, as a share. Positive means rising attention.
+    expr: "DIV0(SUM(audience_trend.views_last_3m) - SUM(audience_trend.views_prior_3m), SUM(audience_trend.views_prior_3m))"
+    access_modifier: public_access
+  - name: AUDIENCE_LAST_3M
+    synonyms: []
+    description: Wikipedia pageviews in the latest 3 months of data.
+    expr: SUM(audience_trend.views_last_3m)
+    access_modifier: public_access
+  - name: FINISH_RATE
+    synonyms: []
+    description: "Share of wins that came by knockout, technical knockout or submission."
+    expr: "DIV0(SUM(bouts.is_finish_win), SUM(bouts.is_win))"
+    access_modifier: public_access
+  - name: TITLE_BOUTS
+    synonyms: []
+    description: Number of title fights.
+    expr: SUM(bouts.is_title_bout)
+    access_modifier: public_access
+  - name: TOTAL_BOUTS
+    synonyms: []
+    description: Number of fights.
+    expr: SUM(bouts.is_bout)
+    access_modifier: public_access
+  - name: TOTAL_PAGEVIEWS
+    synonyms: []
+    description: Total Wikipedia pageviews over the loaded period.
+    expr: SUM(pageviews.views)
+    access_modifier: public_access
+  - name: WINS
+    synonyms: []
+    description: Number of fights won.
+    expr: SUM(bouts.is_win)
+    access_modifier: public_access
+  - name: WIN_RATE
+    synonyms: []
+    description: "Share of fights won. The company definition, draws and no contests count as fights not won."
+    expr: "DIV0(SUM(bouts.is_win), SUM(bouts.is_bout))"
+    access_modifier: public_access
+relationships:
+  - name: TREND_TO_ATHLETES
+    left_table: AUDIENCE_TREND
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+  - name: BOUTS_TO_ATHLETES
+    left_table: BOUTS
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+  - name: STATUS_TO_ATHLETES
+    left_table: COMMERCIAL_STATUS
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+  - name: PAGEVIEWS_TO_ATHLETES
+    left_table: PAGEVIEWS
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+  - name: SPONSORSHIPS_TO_ATHLETES
+    left_table: SPONSORSHIPS
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+verified_queries:
+  - name: Which athletes are rising in audience but under-sponsored?
+    sql: |-
+      SELECT
+        *
+      FROM
+        SEMANTIC_VIEW(
+          ATHLETE_INTEL.CORE.ATHLETE_INTELLIGENCE METRICS AUDIENCE_GROWTH,
+          ACTIVE_SPONSORSHIP_VALUE_USD DIMENSIONS athletes.athlete_name,
+          athletes.division,
+          commercial_status.is_under_sponsored
+          WHERE
+            commercial_status.is_under_sponsored = TRUE
+        )
+      WHERE
+        AUDIENCE_GROWTH > 0
+      ORDER BY
+        AUDIENCE_GROWTH DESC NULLS LAST -- Generated by Cortex Analyst (request_id: eabf22c8-405c-4d4a-a733-2221f39f4f79)
+      ;
+    question: Which athletes are rising in audience but under-sponsored?
+    verified_at: 1796703653
+    verified_by: ryan.maginot
+    use_as_onboarding_question: false

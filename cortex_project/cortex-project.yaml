@@ -1,0 +1,7 @@
+version: 1
+artifacts:
+  - path: ATHLETE_INTELLIGENCE.sv.yaml
+    type: semantic_view
+    targets:
+      default:
+        object: ATHLETE_INTEL.CORE.ATHLETE_INTELLIGENCE
