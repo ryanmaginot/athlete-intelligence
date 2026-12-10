@@ -24,7 +24,7 @@ CREATE OR REPLACE PROCEDURE SEND_WEEKLY_BRIEF(RECIPIENT STRING, MODEL STRING)
 RETURNS STRING
 LANGUAGE PYTHON
 RUNTIME_VERSION = '3.11'
-PACKAGES = ('snowflake-snowpark-python', 'pandas')
+PACKAGES = ('snowflake-snowpark-python', 'pandas', 'pyarrow')
 HANDLER = 'run'
 EXECUTE AS OWNER
 AS
@@ -32,6 +32,7 @@ $$
 import datetime as dt
 import html
 import json
+import re
 
 SV = "ATHLETE_INTEL.CORE.ATHLETE_INTELLIGENCE"
 
@@ -79,23 +80,45 @@ def run(session, recipient, model):
                    "athletes.athlete_name, athletes.division", "win_rate DESC NULLS LAST", 8)
     performers = performers[performers["total_bouts"] >= 5]
 
+    # Give the model numbers already formatted and labeled the way a reader sees them, so it cites them exactly
+    def fmt(df, spec):
+        return [{label: f(r[col]) for label, (col, f) in spec.items()} for _, r in df.iterrows()]
+
+    count = lambda v: f"{v:,.0f}"
     facts = {
-        "audience_risers": risers.round(4).to_dict("records"),
-        "under_sponsored_risers": opportunities.round(4).to_dict("records"),
-        "top_performers_min_5_fights": performers.round(4).to_dict("records"),
+        "rising and under-sponsored": fmt(opportunities, {
+            "athlete": ("athlete_name", str), "division": ("division", str),
+            "audience growth": ("audience_growth", pct),
+            "active sponsorship value": ("active_sponsorship_value_usd", usd)}),
+        "rising athletes": fmt(risers, {
+            "athlete": ("athlete_name", str), "audience growth": ("audience_growth", pct),
+            "pageviews in the last 3 months": ("audience_last_3m", count)}),
+        "top performers, 5+ fights in this dataset": fmt(performers, {
+            "athlete": ("athlete_name", str), "win rate": ("win_rate", lambda v: f"{v:.0%}"),
+            "fights": ("total_bouts", count)}),
     }
 
     # Open-weight model writes the narrative from the governed numbers only
     prompt = (
-        "You are writing a weekly brief for a sports partnerships team. Using ONLY the numbers in the JSON below, "
-        "write 3 to 5 insights. Each insight is one line: the finding with its number, then ' -> ' and one "
-        "recommended action. Do not invent numbers, names or events. Sponsorship values are synthetic demo data; "
-        "say 'demo sponsorship data' if you cite them. Plain text, one insight per line, no bullets or numbering.\n\n"
-        + json.dumps(facts, default=str)
+        "You are writing a weekly brief for a sports partnerships team. Write exactly 3 insights from the JSON "
+        "below.\n"
+        "Format: one line per insight, written as: <athlete name>: <finding, quoting the number exactly as it "
+        "appears in the JSON> -> <one recommended action>.\n"
+        "Rules:\n"
+        "- Use only names and numbers from the JSON, copied exactly. Do not calculate new numbers.\n"
+        "- Describe only what the numbers show. No claims about careers, records, titles, popularity or fan "
+        "bases beyond the JSON (never say undefeated or champion).\n"
+        "- Win rates cover only the fights in this dataset; say 'in this dataset' if you cite one.\n"
+        "- Sponsorship dollar values are synthetic: when you quote one, write '(demo data)' right after the "
+        "number, and nowhere else.\n"
+        "- Plain text. No bullets, numbering, headings or extra lines.\n\n"
+        + json.dumps(facts)
     )
     narrative = session.sql("SELECT AI_COMPLETE(?, ?)", params=[model, prompt]).collect()[0][0]
-    insights = "".join(f"<li style='margin-bottom:6px'>{html.escape(line.strip())}</li>"
-                       for line in narrative.splitlines() if line.strip())
+    if narrative.lstrip().startswith('"'):  # AI_COMPLETE returns the reply as a JSON string
+        narrative = json.loads(narrative)
+    lines = [re.sub(r"^\s*(?:[-*]|\d+[.)])\s*", "", ln).strip() for ln in narrative.splitlines()]
+    insights = "".join(f"<li style='margin-bottom:6px'>{html.escape(ln)}</li>" for ln in lines if ln)
 
     week = dt.date.today().strftime("%b %d, %Y")
     body = f"""
