@@ -3,7 +3,7 @@ Athlete Intelligence prototype: build the five CSVs to load into Snowflake.
 
   export WIKI_CONTACT="your-email-or-site"   # Wikimedia asks API users to identify themselves
   python fetch_data.py --ufc-csv path/to/ufc-master.csv
-  python fetch_data.py --contracts-only      # rebuild only the synthetic contracts
+  python fetch_data.py --contracts-only      # rebuild only the synthetic contracts (needs out/ from a full run)
 
 Outputs (in ./out):
   athletes.csv     roster (from roster.csv)
@@ -124,24 +124,43 @@ def build_synthetic_sponsorships(roster, seed=42):
     return pd.DataFrame(rows)
 
 
-def build_synthetic_contracts(roster, seed=7):
-    """SYNTHETIC data for the demo only: one current fight contract per athlete.
-    These are not real purses or terms; every row is labeled."""
-    rng = random.Random(seed)
+# Purse bands by profile tier: (base purse per fight choices, win bonus as a share of purse)
+PURSE_TIERS = [
+    (0.80, [1_500_000, 2_000_000, 3_000_000], 0.50),   # headliners: title history and top audience
+    (0.55, [750_000, 1_000_000, 1_250_000], 0.50),     # contenders
+    (0.30, [350_000, 500_000], 1.00),                  # established
+    (0.00, [150_000, 250_000], 1.00),                  # rising or less known (show-and-win money)
+]
+
+
+def build_synthetic_contracts(roster, bouts, pageviews, seed=7):
+    """SYNTHETIC data for the demo only: one current fight contract per athlete. Not real purses or terms;
+    every row is labeled. Purse size follows each fighter's profile so the numbers look plausible:
+    profile = 60% audience (total Wikipedia pageviews) + 40% title fights, each as a percentile rank."""
+    terms = random.Random(seed)        # dates and fight counts
+    money = random.Random(seed + 1)    # purse within the tier
+    prof = roster[["athlete_id"]].copy()
+    prof["views"] = prof.athlete_id.map(pageviews.groupby("athlete_id").views.sum()).fillna(0)
+    prof["titles"] = prof.athlete_id.map(bouts.groupby("athlete_id").is_title_bout.sum()).fillna(0)
+    prof["profile"] = 0.6 * prof.views.rank(pct=True) + 0.4 * prof.titles.rank(pct=True)
+    profile = dict(zip(prof.athlete_id, prof.profile.rank(pct=True)))
     today = dt.date.today()
     rows = []
     for r in roster.itertuples():
-        bouts_total = rng.choice([4, 4, 5, 6, 8])
-        end = today + dt.timedelta(days=rng.randint(20, 900))
+        bouts_total = terms.choice([4, 4, 5, 6, 8])
+        end = today + dt.timedelta(days=terms.randint(20, 900))
+        start = end - dt.timedelta(days=365 * terms.choice([2, 3, 4]))
+        purses, bonus_share = next((ps, b) for cut, ps, b in PURSE_TIERS if profile[r.athlete_id] >= cut)
+        purse = money.choice(purses)
         rows.append({
             "contract_id": r.athlete_id,
             "athlete_id": r.athlete_id,
-            "start_date": (end - dt.timedelta(days=365 * rng.choice([2, 3, 4]))).isoformat(),
+            "start_date": start.isoformat(),
             "end_date": end.isoformat(),
             "bouts_total": bouts_total,
-            "bouts_remaining": rng.randint(1, bouts_total),
-            "base_purse_usd": rng.choice([100_000, 250_000, 500_000, 750_000, 1_000_000, 2_000_000]),
-            "win_bonus_usd": rng.choice([50_000, 100_000, 250_000, 500_000]),
+            "bouts_remaining": terms.randint(1, bouts_total),
+            "base_purse_usd": purse,
+            "win_bonus_usd": int(purse * bonus_share),
             "data_note": "SYNTHETIC - demo only",
         })
     return pd.DataFrame(rows)
@@ -157,26 +176,32 @@ def main():
     OUT.mkdir(exist_ok=True)
     roster = pd.read_csv("roster.csv")
 
-    ct = build_synthetic_contracts(roster)
+    if args.contracts_only:
+        # Reuse the fights and pageviews already in out/ (contracts are sized from them)
+        missing = [f for f in ("bouts.csv", "pageviews.csv") if not (OUT / f).exists()]
+        if missing:
+            raise SystemExit(f"--contracts-only needs {missing} in out/; run the full build first")
+        bouts, pv = pd.read_csv(OUT / "bouts.csv"), pd.read_csv(OUT / "pageviews.csv")
+    else:
+        if not args.ufc_csv:
+            ap.error("--ufc-csv is required unless --contracts-only")
+        roster.drop(columns=["wiki_title"]).to_csv(OUT / "athletes.csv", index=False)
+
+        bouts = build_bouts(args.ufc_csv, roster)
+        bouts.to_csv(OUT / "bouts.csv", index=False)
+        print(f"bouts.csv: {len(bouts)} rows")
+
+        pv = build_pageviews(roster, args.months)
+        pv.to_csv(OUT / "pageviews.csv", index=False)
+        print(f"pageviews.csv: {len(pv)} rows")
+
+        sp = build_synthetic_sponsorships(roster)
+        sp.to_csv(OUT / "sponsorships.csv", index=False)
+        print(f"sponsorships.csv: {len(sp)} rows (SYNTHETIC)")
+
+    ct = build_synthetic_contracts(roster, bouts, pv)
     ct.to_csv(OUT / "contracts.csv", index=False)
     print(f"contracts.csv: {len(ct)} rows (SYNTHETIC)")
-    if args.contracts_only:
-        return
-    if not args.ufc_csv:
-        ap.error("--ufc-csv is required unless --contracts-only")
-    roster.drop(columns=["wiki_title"]).to_csv(OUT / "athletes.csv", index=False)
-
-    bouts = build_bouts(args.ufc_csv, roster)
-    bouts.to_csv(OUT / "bouts.csv", index=False)
-    print(f"bouts.csv: {len(bouts)} rows")
-
-    pv = build_pageviews(roster, args.months)
-    pv.to_csv(OUT / "pageviews.csv", index=False)
-    print(f"pageviews.csv: {len(pv)} rows")
-
-    sp = build_synthetic_sponsorships(roster)
-    sp.to_csv(OUT / "sponsorships.csv", index=False)
-    print(f"sponsorships.csv: {len(sp)} rows (SYNTHETIC)")
 
 
 if __name__ == "__main__":
