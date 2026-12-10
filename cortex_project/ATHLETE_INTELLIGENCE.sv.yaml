@@ -1,6 +1,6 @@
 name: ATHLETE_INTELLIGENCE
 description: |
-  Unified athlete view combining fight performance (public UFC results), audience attention (public Wikipedia pageviews) and commercial deals (SYNTHETIC demo data). Use it to answer which athletes are performing, which are gaining audience, and which are under-sponsored.
+  Unified athlete view combining fight performance (public UFC results), audience attention (public Wikipedia pageviews), commercial deals and fight contracts (both SYNTHETIC demo data). Use it to answer which athletes are performing, which are gaining audience, and which are under-sponsored.
 execute_as: OWNER
 tables:
   - name: ATHLETES
@@ -136,6 +136,44 @@ tables:
         expr: "commercial_status IN ('Never sponsored', 'Lapsed', 'Low active value')"
         data_type: BOOLEAN
         access_modifier: public_access
+  - name: CONTRACTS
+    description: |
+      SYNTHETIC current fight contract per athlete, for demonstration only (not real purses or terms). Read through a secure view that returns purse and bonus only to the TALENT_FINANCE role.
+    base_table:
+      database: ATHLETE_INTEL
+      schema: CORE
+      table: CONTRACTS_GOVERNED
+    primary_key:
+      columns:
+        - ATHLETE_ID
+    dimensions:
+      - name: CONTRACT_END_DATE
+        description: Date the current fight contract ends (SYNTHETIC data).
+        expr: end_date
+        data_type: DATE
+        access_modifier: public_access
+      - name: IS_EXPIRING_SOON
+        description: |
+          The company definition of a contract up for renewal. TRUE when the current contract ends within the next 180 days. Use this field whenever a question asks about expiring contracts, renewals, free agency or contracts ending soon; do not write your own date window.
+        expr: "end_date BETWEEN CURRENT_DATE AND DATEADD(day, 180, CURRENT_DATE)"
+        data_type: BOOLEAN
+        access_modifier: public_access
+    facts:
+      - name: BASE_PURSE_USD
+        description: Base purse per fight in US dollars. NULL when masked.
+        expr: base_purse_usd
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: BOUTS_REMAINING
+        description: Fights left on the current contract.
+        expr: bouts_remaining
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
+      - name: REMAINING_VALUE_USD
+        description: "Guaranteed base purse left on the contract, fights remaining times base purse. NULL when masked."
+        expr: bouts_remaining * base_purse_usd
+        data_type: "NUMBER(38,0)"
+        access_modifier: public_access
   - name: PAGEVIEWS
     description: "Monthly English Wikipedia pageviews per athlete, a public proxy for audience attention."
     base_table:
@@ -206,10 +244,26 @@ metrics:
     description: Wikipedia pageviews in the latest 3 months of data.
     expr: SUM(audience_trend.views_last_3m)
     access_modifier: public_access
+  - name: AVG_BASE_PURSE_USD
+    synonyms: []
+    description: Average base purse per fight in US dollars (SYNTHETIC data). Visible only to TALENT_FINANCE.
+    expr: AVG(contracts.base_purse_usd)
+    access_modifier: public_access
+  - name: CONTRACT_BOUTS_REMAINING
+    synonyms: []
+    description: Fights left on current contracts (SYNTHETIC data).
+    expr: SUM(contracts.bouts_remaining)
+    access_modifier: public_access
   - name: FINISH_RATE
     synonyms: []
     description: "Share of wins that came by knockout, technical knockout or submission."
     expr: "DIV0(SUM(bouts.is_finish_win), SUM(bouts.is_win))"
+    access_modifier: public_access
+  - name: REMAINING_CONTRACT_VALUE_USD
+    synonyms: []
+    description: |
+      Guaranteed base purse left on current contracts in US dollars, fights remaining times base purse (SYNTHETIC data). Visible only to TALENT_FINANCE; other roles get NULL.
+    expr: SUM(contracts.remaining_value_usd)
     access_modifier: public_access
   - name: TITLE_BOUTS
     synonyms: []
@@ -251,6 +305,12 @@ relationships:
         right_column: ATHLETE_ID
   - name: STATUS_TO_ATHLETES
     left_table: COMMERCIAL_STATUS
+    right_table: ATHLETES
+    relationship_columns:
+      - left_column: ATHLETE_ID
+        right_column: ATHLETE_ID
+  - name: CONTRACTS_TO_ATHLETES
+    left_table: CONTRACTS
     right_table: ATHLETES
     relationship_columns:
       - left_column: ATHLETE_ID

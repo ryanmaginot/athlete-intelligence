@@ -1,14 +1,16 @@
 """
-Athlete Intelligence prototype: build the four CSVs to load into Snowflake.
+Athlete Intelligence prototype: build the five CSVs to load into Snowflake.
 
   export WIKI_CONTACT="your-email-or-site"   # Wikimedia asks API users to identify themselves
   python fetch_data.py --ufc-csv path/to/ufc-master.csv
+  python fetch_data.py --contracts-only      # rebuild only the synthetic contracts
 
 Outputs (in ./out):
   athletes.csv     roster (from roster.csv)
   bouts.csv        one row per athlete per fight, from a public UFC results CSV
   pageviews.csv    monthly English Wikipedia pageviews per athlete (public Wikimedia API)
-  sponsorships.csv SYNTHETIC deals, clearly labeled, to demo the commercial/contract join
+  sponsorships.csv SYNTHETIC deals, clearly labeled, to demo the commercial join
+  contracts.csv    SYNTHETIC fight contracts, clearly labeled, to demo the contract join and column masking
 
 Requires: Python 3.9+, pandas, requests (pip install pandas requests)
 """
@@ -122,14 +124,46 @@ def build_synthetic_sponsorships(roster, seed=42):
     return pd.DataFrame(rows)
 
 
+def build_synthetic_contracts(roster, seed=7):
+    """SYNTHETIC data for the demo only: one current fight contract per athlete.
+    These are not real purses or terms; every row is labeled."""
+    rng = random.Random(seed)
+    today = dt.date.today()
+    rows = []
+    for r in roster.itertuples():
+        bouts_total = rng.choice([4, 4, 5, 6, 8])
+        end = today + dt.timedelta(days=rng.randint(20, 900))
+        rows.append({
+            "contract_id": r.athlete_id,
+            "athlete_id": r.athlete_id,
+            "start_date": (end - dt.timedelta(days=365 * rng.choice([2, 3, 4]))).isoformat(),
+            "end_date": end.isoformat(),
+            "bouts_total": bouts_total,
+            "bouts_remaining": rng.randint(1, bouts_total),
+            "base_purse_usd": rng.choice([100_000, 250_000, 500_000, 750_000, 1_000_000, 2_000_000]),
+            "win_bonus_usd": rng.choice([50_000, 100_000, 250_000, 500_000]),
+            "data_note": "SYNTHETIC - demo only",
+        })
+    return pd.DataFrame(rows)
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--ufc-csv", required=True, help="Path to a public UFC results CSV, e.g. ufc-master.csv")
+    ap.add_argument("--ufc-csv", help="Path to a public UFC results CSV, e.g. ufc-master.csv")
     ap.add_argument("--months", type=int, default=24)
+    ap.add_argument("--contracts-only", action="store_true", help="Only rebuild out/contracts.csv")
     args = ap.parse_args()
 
     OUT.mkdir(exist_ok=True)
     roster = pd.read_csv("roster.csv")
+
+    ct = build_synthetic_contracts(roster)
+    ct.to_csv(OUT / "contracts.csv", index=False)
+    print(f"contracts.csv: {len(ct)} rows (SYNTHETIC)")
+    if args.contracts_only:
+        return
+    if not args.ufc_csv:
+        ap.error("--ufc-csv is required unless --contracts-only")
     roster.drop(columns=["wiki_title"]).to_csv(OUT / "athletes.csv", index=False)
 
     bouts = build_bouts(args.ufc_csv, roster)

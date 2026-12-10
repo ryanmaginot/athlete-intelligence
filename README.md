@@ -12,13 +12,14 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 | File | What it does |
 | --- | --- |
 | `roster.csv` | 23 UFC athletes and their Wikipedia article titles |
-| `fetch_data.py` | Builds the four CSVs: fights, monthly pageviews, synthetic sponsorships, athletes |
+| `fetch_data.py` | Builds the five CSVs: fights, monthly pageviews, synthetic sponsorships, synthetic contracts, athletes |
 | `01_setup.sql` | Warehouse, database, schema and tables in Snowflake |
-| `athlete_intelligence.ossie.yaml` | The governed model: 6 datasets, 5 relationships, 10 metrics, and the company flags `is_rising` and `is_under_sponsored` |
+| `athlete_intelligence.ossie.yaml` | The governed model: 7 datasets, 6 relationships, 13 metrics, and the company flags `is_rising`, `is_under_sponsored` and `is_expiring_soon` |
 | `03_semantic_view.sql` | Compiles the Ossie YAML into a Snowflake semantic view, reads it back, runs the first question |
 | `build_sql.py` | Regenerates `03_semantic_view.sql` after you edit the YAML |
 | `04_parity_tests.sql` | Proves the governed metrics match hand-written SQL (every test should return 0 diffs) |
 | `05_open_model_qa.py` | Snowflake Notebook: open-weight models answer questions through the governed view, with a read-only guardrail |
+| `07_contracts_governance.sql` | Two business roles; contract purse figures visible to talent finance only, on every path to the data |
 | `06_weekly_brief.sql` | Weekly augmented-analytics email: governed metrics + open-model narrative, sent every Monday 7 AM Central |
 
 ## Build it (about one evening)
@@ -35,7 +36,7 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
    python fetch_data.py --ufc-csv ufc-master.csv
    ```
    It prints any athlete it couldn't match; fix spelling in `roster.csv` and re-run.
-4. **Snowflake setup.** Run `01_setup.sql` in a worksheet, then load the four CSVs from `out/` into their
+4. **Snowflake setup.** Run `01_setup.sql` in a worksheet, then load the five CSVs from `out/` into their
    tables with Snowsight's Load Data (skip 1 header row).
 5. **Compile the semantic model.** Run `03_semantic_view.sql`. It creates `ATHLETE_INTELLIGENCE`, reads it back
    out as Ossie YAML (the portability proof), and asks the first question.
@@ -49,7 +50,14 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
      to `OPEN_MODEL_QA_RUNS`. On accounts that block warehouse notebooks, upload it as a notebook project and
      run it on `SYSTEM_COMPUTE_POOL_CPU` with runtime `V2.2-CPU-PY3.12`.
 
-8. **Weekly brief.** Replace `you@example.com` in `06_weekly_brief.sql` with your verified Snowflake email
+8. **Contract governance.** Run `07_contracts_governance.sql`. It creates `PARTNERSHIPS_ANALYST` and
+   `TALENT_FINANCE`, grants the analyst the secure `CONTRACTS_GOVERNED` view but not the raw table, then asks
+   "whose contracts are up for renewal, and what is left on them?" under each role. The analyst gets names,
+   end dates and fights left with the dollar column empty; talent finance gets the dollars. The rule lives in
+   the data layer, so Cortex Analyst, the notebook and the brief all inherit it. Contract data is synthetic.
+   Masking policies need Enterprise edition; on a Standard trial the secure view does the same job.
+
+9. **Weekly brief.** Replace `you@example.com` in `06_weekly_brief.sql` with your verified Snowflake email
    (Snowsight > your profile > verify), run the file top to bottom, and check your inbox. It pulls audience
    risers, under-sponsored risers and top performers from the semantic view, has an open-weight model write
    3 to 5 insights with a recommended action each (numbers only from the governed results), and emails an HTML

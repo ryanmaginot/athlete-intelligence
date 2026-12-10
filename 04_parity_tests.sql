@@ -59,5 +59,20 @@ SELECT 'is_rising' AS test, COUNT(*) AS diffs
 FROM sv FULL OUTER JOIN raw USING (athlete_name)
 WHERE sv.is_rising IS DISTINCT FROM raw.is_rising;
 
+-- Test 5: remaining contract value per athlete (SYNTHETIC data; run as ACCOUNTADMIN or TALENT_FINANCE,
+-- since other roles see NULL by design)
+WITH sv AS (
+  SELECT * FROM SEMANTIC_VIEW(ATHLETE_INTELLIGENCE METRICS remaining_contract_value_usd DIMENSIONS athletes.athlete_name)
+), raw AS (
+  SELECT a.athlete_name, SUM(c.bouts_remaining * c.base_purse_usd) AS remaining_contract_value_usd
+  FROM ATHLETES a
+  JOIN (SELECT * FROM CONTRACTS QUALIFY ROW_NUMBER() OVER (PARTITION BY athlete_id ORDER BY end_date DESC) = 1) c
+    USING (athlete_id)
+  GROUP BY a.athlete_name
+)
+SELECT 'remaining_contract_value_usd' AS test, COUNT(*) AS diffs
+FROM sv FULL OUTER JOIN raw USING (athlete_name)
+WHERE sv.remaining_contract_value_usd IS DISTINCT FROM raw.remaining_contract_value_usd;
+
 -- Note: if a test shows diffs only for athletes with no rows in that table (NULL vs missing),
 -- that is a join-coverage difference, not a definition error. Inspect before changing the model.
