@@ -14,7 +14,7 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 | `roster.csv` | 23 UFC athletes and their Wikipedia article titles |
 | `fetch_data.py` | Builds the four CSVs: fights, monthly pageviews, synthetic sponsorships, athletes |
 | `01_setup.sql` | Warehouse, database, schema and tables in Snowflake |
-| `athlete_intelligence.ossie.yaml` | The governed model: 5 datasets, 4 relationships, 10 metrics |
+| `athlete_intelligence.ossie.yaml` | The governed model: 6 datasets, 5 relationships, 10 metrics, and the company flags `is_rising` and `is_under_sponsored` |
 | `03_semantic_view.sql` | Compiles the Ossie YAML into a Snowflake semantic view, reads it back, runs the first question |
 | `build_sql.py` | Regenerates `03_semantic_view.sql` after you edit the YAML |
 | `04_parity_tests.sql` | Proves the governed metrics match hand-written SQL (every test should return 0 diffs) |
@@ -43,9 +43,11 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 7. **Ask in plain English, two ways:**
    - **Cortex Analyst** (Snowsight > AI & ML > Cortex Analyst): pick the semantic view and ask
      "Which athletes are rising in audience but under-sponsored?"
-   - **Open-weight models:** create a Snowflake Notebook, paste `05_open_model_qa.py`, set `OPEN_MODELS`
-     to two open-weight models your region offers, and run. It shows each model's SQL and checks that both
-     return the same governed answer.
+   - **Open-weight models:** run `05_open_model_qa.py` as a Snowflake Notebook with two open-weight models
+     your region offers (default `llama3.3-70b` and `mistral-large3`). It shows each model's SQL, retries once
+     with Snowflake's error if a query fails, checks that both return the same athletes, and logs every run
+     to `OPEN_MODEL_QA_RUNS`. On accounts that block warehouse notebooks, upload it as a notebook project and
+     run it on `SYSTEM_COMPUTE_POOL_CPU` with runtime `V2.2-CPU-PY3.12`.
 
 8. **Weekly brief.** Replace `you@example.com` in `06_weekly_brief.sql` with your verified Snowflake email
    (Snowsight > your profile > verify), run the file top to bottom, and check your inbox. It pulls audience

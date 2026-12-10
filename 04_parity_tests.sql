@@ -40,5 +40,24 @@ SELECT 'active_sponsorship_value_usd' AS test, COUNT(*) AS diffs
 FROM sv FULL OUTER JOIN raw USING (athlete_name)
 WHERE sv.active_sponsorship_value_usd IS DISTINCT FROM raw.active_sponsorship_value_usd;
 
+-- Test 4: rising flag per athlete (pageviews up more than 10% on the prior 3 months)
+WITH sv AS (
+  SELECT * FROM SEMANTIC_VIEW(ATHLETE_INTELLIGENCE DIMENSIONS athletes.athlete_name, audience_trend.is_rising)
+), raw AS (
+  SELECT a.athlete_name,
+         DIV0(t.last3 - t.prior3, t.prior3) > 0.10 AS is_rising
+  FROM ATHLETES a
+  JOIN (
+    SELECT p.athlete_id,
+           SUM(IFF(p.month > DATEADD(month, -3, m.mx), p.views, 0)) AS last3,
+           SUM(IFF(p.month <= DATEADD(month, -3, m.mx) AND p.month > DATEADD(month, -6, m.mx), p.views, 0)) AS prior3
+    FROM PAGEVIEWS_MONTHLY p CROSS JOIN (SELECT MAX(month) AS mx FROM PAGEVIEWS_MONTHLY) m
+    GROUP BY p.athlete_id
+  ) t USING (athlete_id)
+)
+SELECT 'is_rising' AS test, COUNT(*) AS diffs
+FROM sv FULL OUTER JOIN raw USING (athlete_name)
+WHERE sv.is_rising IS DISTINCT FROM raw.is_rising;
+
 -- Note: if a test shows diffs only for athletes with no rows in that table (NULL vs missing),
 -- that is a join-coverage difference, not a definition error. Inspect before changing the model.

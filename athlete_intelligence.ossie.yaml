@@ -125,6 +125,18 @@ datasets:
         expression:
           dialects:
             - {dialect: ANSI_SQL, expression: views_prior_3m}
+      - name: is_rising
+        description: >
+          The company definition of a rising athlete. TRUE when pageviews in the latest 3 months
+          are more than 10 percent above the 3 months before (audience_growth above 0.10). Use this
+          field whenever a question asks about rising, trending or gaining athletes; do not write
+          your own growth threshold.
+        dimension: {is_time: false}
+        ai_context: "Synonyms: rising, riser, trending, gaining audience, momentum, heating up"
+        expression:
+          dialects:
+            - {dialect: SNOWFLAKE, expression: "DIV0(views_last_3m - views_prior_3m, views_prior_3m) > 0.10"}
+            - {dialect: ANSI_SQL, expression: "CASE WHEN views_prior_3m > 0 AND (views_last_3m - views_prior_3m) * 1.0 / views_prior_3m > 0.10 THEN TRUE ELSE FALSE END"}
 
   - name: sponsorships
     source: ATHLETE_INTEL.CORE.SPONSORSHIPS
@@ -238,8 +250,9 @@ metrics:
   - name: audience_growth
     description: >
       Audience momentum, the company definition. Change in pageviews in the latest 3 months
-      against the 3 months before, as a share. Positive means rising attention.
-    ai_context: "Synonyms: rising, trending, momentum, marketability trend"
+      against the 3 months before, as a share. To decide whether an athlete counts as rising,
+      use the audience_trend.is_rising field (growth above 10 percent), not your own threshold.
+    ai_context: "Synonyms: audience momentum, growth rate, marketability trend"
     expression:
       dialects:
         - {dialect: SNOWFLAKE, expression: "DIV0(SUM(audience_trend.views_last_3m) - SUM(audience_trend.views_prior_3m), SUM(audience_trend.views_prior_3m))"}

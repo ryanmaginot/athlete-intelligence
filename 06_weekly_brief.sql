@@ -36,9 +36,10 @@ import json
 SV = "ATHLETE_INTEL.CORE.ATHLETE_INTELLIGENCE"
 
 
-def q(session, metrics, dims, order, limit):
+def q(session, metrics, dims, order, limit, where=None):
     sql = (f"SELECT * FROM SEMANTIC_VIEW({SV} METRICS {metrics} DIMENSIONS {dims}) "
-           f"ORDER BY {order} LIMIT {limit}")
+           + (f"WHERE {where} " if where else "")
+           + f"ORDER BY {order} LIMIT {limit}")
     df = session.sql(sql).to_pandas()
     df.columns = [c.lower() for c in df.columns]
     return df
@@ -64,10 +65,16 @@ def table(df, cols, fmt):
 
 def run(session, recipient, model):
     # Governed numbers, straight from the semantic view
+    # "Rising" and "under-sponsored" are the company definitions in the semantic view
+    # (audience_trend.is_rising, commercial_status.is_under_sponsored); no thresholds here.
     risers = q(session, "audience_growth, audience_last_3m, active_sponsorship_value_usd, win_rate",
-               "athletes.athlete_name, athletes.division", "audience_growth DESC NULLS LAST", 8)
+               "athletes.athlete_name, athletes.division, audience_trend.is_rising, commercial_status.is_under_sponsored",
+               "audience_growth DESC NULLS LAST", 8, where="is_rising")
     risers["active_sponsorship_value_usd"] = risers["active_sponsorship_value_usd"].fillna(0)
-    opportunities = risers[(risers["audience_growth"] > 0.10) & (risers["active_sponsorship_value_usd"] < 250000)]
+    opportunities = q(session, "audience_growth, active_sponsorship_value_usd",
+                      "athletes.athlete_name, athletes.division, audience_trend.is_rising, commercial_status.is_under_sponsored",
+                      "audience_growth DESC NULLS LAST", 10, where="is_rising AND is_under_sponsored")
+    opportunities["active_sponsorship_value_usd"] = opportunities["active_sponsorship_value_usd"].fillna(0)
     performers = q(session, "win_rate, finish_rate, total_bouts",
                    "athletes.athlete_name, athletes.division", "win_rate DESC NULLS LAST", 8)
     performers = performers[performers["total_bouts"] >= 5]
