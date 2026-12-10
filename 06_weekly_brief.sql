@@ -59,10 +59,10 @@ def usd(x):
 # Look and feel. Colors are a black, red and white palette for the demo, not official brand assets.
 INK, RED, PAPER, MUTED, LINE, ZEBRA, GREEN = "#111111", "#D20A0A", "#FFFFFF", "#6B6B6B", "#E6E6E6", "#F7F7F7", "#1B7F3B"
 FONT = "Arial,Helvetica,sans-serif"
-# Where the call-to-action button goes: set this to your Snowflake Intelligence agent, Cortex Analyst
-# or a team channel. The default opens Snowsight sign-in.
-CTA_URL = "https://app.snowflake.com/"
-CTA_LABEL = "Ask a follow-up question"
+# The call-to-action button opens Snowflake Intelligence, where the Athlete Intelligence agent (08_agent.sql)
+# answers follow-up questions from the same semantic view as this brief.
+CTA_URL = "https://ai.snowflake.com/"
+CTA_LABEL = "Ask the Athlete Intelligence agent"
 
 
 def table(df, cols, fmt, good=()):
@@ -213,7 +213,7 @@ def run(session, recipient, model):
        "total_bouts": lambda v: f"{v:,.0f}"}))}
   <tr><td align='center' style='padding:36px 32px 8px 32px'>
     <div style='font:bold 18px {FONT};color:{INK};margin-bottom:6px'>Want to go deeper?</div>
-    <div style='font:14px {FONT};color:{MUTED};margin-bottom:18px'>Ask about any athlete in plain English. Answers come from the same governed definitions as this brief.</div>
+    <div style='font:14px {FONT};color:{MUTED};margin-bottom:18px'>Ask about any athlete in plain English. The agent answers from the same governed definitions as this brief, and only shows what your role is allowed to see.</div>
     {button(CTA_URL, CTA_LABEL)}
     <div style='font:13px {FONT};color:{MUTED};margin-top:14px'>Or reply to this email to talk it through.</div>
   </td></tr>

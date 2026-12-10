@@ -21,6 +21,7 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 | `05_open_model_qa.py` | Snowflake Notebook: open-weight models answer questions through the governed view, with a read-only guardrail |
 | `07_contracts_governance.sql` | Two business roles; contract purse figures visible to talent finance only, on every path to the data |
 | `06_weekly_brief.sql` | Weekly augmented-analytics email: governed metrics + open-model narrative, sent every Monday 7 AM Central |
+| `08_agent.sql` | Snowflake Intelligence agent on the semantic view: chat follow-ups from the brief, with the same role-based contract access |
 
 ## Build it (about one evening)
 
@@ -64,6 +65,12 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
    risers, under-sponsored risers and top performers from the semantic view, has an open-weight model write
    3 to 5 insights with a recommended action each (numbers only from the governed results), and emails an HTML
    brief. Every send is logged in `BRIEF_LOG`. Suspend the task when the demo is over.
+
+10. **Agent.** Run `08_agent.sql` (after step 8). It creates the Athlete Intelligence agent on the semantic view
+    and adds it to Snowflake Intelligence. Open https://ai.snowflake.com, pick it, and ask a sample question.
+    It runs with the asker's role: ask "whose contracts are up for renewal, and how much purse is left?" as
+    `PARTNERSHIPS_ANALYST` and the dollars come back empty with an explanation; as `TALENT_FINANCE` you get them.
+    The brief's button links here.
 
 ## If something doesn't work
 
