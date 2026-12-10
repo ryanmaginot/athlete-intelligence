@@ -124,34 +124,38 @@ def build_synthetic_sponsorships(roster, seed=42):
     return pd.DataFrame(rows)
 
 
-# Purse bands by profile tier: (base purse per fight choices, win bonus as a share of purse)
+# Purse bands by profile tier. Either star power (Wikipedia pageviews over the 24-month window) or
+# championship record (title fights) earns a tier, the way purses tend to work: draws and champions get paid.
+# Within a tier, the bigger audience gets the bigger purse.
+# (tier, min pageviews, min title fights, base purse per fight choices, win bonus as a share of purse)
 PURSE_TIERS = [
-    (0.80, [1_500_000, 2_000_000, 3_000_000], 0.50),   # headliners: title history and top audience
-    (0.55, [750_000, 1_000_000, 1_250_000], 0.50),     # contenders
-    (0.30, [350_000, 500_000], 1.00),                  # established
-    (0.00, [150_000, 250_000], 1.00),                  # rising or less known (show-and-win money)
+    ("Headliner",   3_500_000, 10, [1_500_000, 2_000_000, 3_000_000], 0.50),
+    ("Contender",   1_500_000,  5, [750_000, 1_000_000, 1_250_000],   0.50),
+    ("Established", 1_000_000,  2, [350_000, 500_000],                1.00),
+    ("Prospect",            0,  0, [150_000, 250_000],                1.00),
 ]
 
 
 def build_synthetic_contracts(roster, bouts, pageviews, seed=7):
     """SYNTHETIC data for the demo only: one current fight contract per athlete. Not real purses or terms;
-    every row is labeled. Purse size follows each fighter's profile so the numbers look plausible:
-    profile = 60% audience (total Wikipedia pageviews) + 40% title fights, each as a percentile rank."""
+    every row is labeled. Purse size follows each fighter's profile (PURSE_TIERS) so the numbers look plausible."""
     terms = random.Random(seed)        # dates and fight counts
-    money = random.Random(seed + 1)    # purse within the tier
     prof = roster[["athlete_id"]].copy()
     prof["views"] = prof.athlete_id.map(pageviews.groupby("athlete_id").views.sum()).fillna(0)
     prof["titles"] = prof.athlete_id.map(bouts.groupby("athlete_id").is_title_bout.sum()).fillna(0)
-    prof["profile"] = 0.6 * prof.views.rank(pct=True) + 0.4 * prof.titles.rank(pct=True)
-    profile = dict(zip(prof.athlete_id, prof.profile.rank(pct=True)))
+    prof["tier"] = [next(i for i, x in enumerate(PURSE_TIERS) if v >= x[1] or t >= x[2])
+                    for v, t in zip(prof.views, prof.titles)]
+    prof["in_tier"] = prof.groupby("tier").views.rank(pct=True, method="first")
+    prof = prof.set_index("athlete_id")
     today = dt.date.today()
     rows = []
     for r in roster.itertuples():
         bouts_total = terms.choice([4, 4, 5, 6, 8])
         end = today + dt.timedelta(days=terms.randint(20, 900))
         start = end - dt.timedelta(days=365 * terms.choice([2, 3, 4]))
-        purses, bonus_share = next((ps, b) for cut, ps, b in PURSE_TIERS if profile[r.athlete_id] >= cut)
-        purse = money.choice(purses)
+        a = prof.loc[r.athlete_id]
+        _, _, _, purses, bonus_share = PURSE_TIERS[int(a.tier)]
+        purse = purses[min(len(purses) - 1, int(a.in_tier * len(purses) - 1e-9))]
         rows.append({
             "contract_id": r.athlete_id,
             "athlete_id": r.athlete_id,

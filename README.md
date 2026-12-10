@@ -55,6 +55,8 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
    "whose contracts are up for renewal, and what is left on them?" under each role. The analyst gets names,
    end dates and fights left with the dollar column empty; talent finance gets the dollars. The rule lives in
    the data layer, so Cortex Analyst, the notebook and the brief all inherit it. Contract data is synthetic.
+   Purses are sized by profile so they read as plausible: either star power (pageviews) or championship
+   record (title fights) earns a tier, and within a tier the bigger audience gets the bigger purse.
    Masking policies need Enterprise edition; on a Standard trial the secure view does the same job.
 
 9. **Weekly brief.** Replace `you@example.com` in `06_weekly_brief.sql` with your verified Snowflake email
