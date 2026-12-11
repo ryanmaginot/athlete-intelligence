@@ -11,7 +11,7 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 
 | File | What it does |
 | --- | --- |
-| `roster.csv` | 23 UFC athletes and their Wikipedia article titles |
+| `roster.csv` | 23 mixed martial arts athletes and their Wikipedia article titles |
 | `fetch_data.py` | Builds the five CSVs: fights, monthly pageviews, synthetic sponsorships, synthetic contracts, athletes |
 | `01_setup.sql` | Warehouse, database, schema and tables in Snowflake |
 | `athlete_intelligence.ossie.yaml` | The governed model: 7 datasets, 6 relationships, 13 metrics, and the company flags `is_rising`, `is_under_sponsored` and `is_expiring_soon` |
@@ -28,7 +28,7 @@ Public data only, plus clearly labeled synthetic sponsorship data. No employer d
 1. **Snowflake trial.** Sign up at signup.snowflake.com: Enterprise edition, on AWS in a US region with broad
    Cortex coverage. You get 30 days and $400 of credits. The warehouse in the setup script is X-Small and
    auto-suspends after 60 seconds, so this prototype uses a small fraction of that.
-2. **Fight data.** Download a public UFC results CSV (the widely used "ufc-master" dataset on Kaggle works).
+2. **Fight data.** Download a public MMA fight results CSV (the widely used "ufc-master" dataset on Kaggle works).
    If its column names differ, edit `UFC_COLUMNS` at the top of `fetch_data.py`.
 3. **Build the CSVs** on your laptop:
    ```
