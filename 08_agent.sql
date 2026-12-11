@@ -77,4 +77,4 @@ GRANT USAGE ON SNOWFLAKE INTELLIGENCE SNOWFLAKE_INTELLIGENCE_OBJECT_DEFAULT TO R
 GRANT USAGE ON SNOWFLAKE INTELLIGENCE SNOWFLAKE_INTELLIGENCE_OBJECT_DEFAULT TO ROLE TALENT_FINANCE;
 
 -- 4. Open https://ai.snowflake.com, pick "Athlete Intelligence", and ask a sample question.
---    The weekly brief's "Ask a follow-up question" button points there (CTA_URL in 06_weekly_brief.sql).
+--    The weekly brief's "Ask the Athlete Intelligence agent" button points there (CTA_URL in 06_weekly_brief.sql).

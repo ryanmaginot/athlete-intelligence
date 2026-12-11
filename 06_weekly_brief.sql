@@ -129,7 +129,7 @@ def run(session, recipient, model):
                "athletes.athlete_name, athletes.division, audience_trend.is_rising, commercial_status.is_under_sponsored",
                "audience_growth DESC NULLS LAST", 8, where="is_rising")
     risers["active_sponsorship_value_usd"] = risers["active_sponsorship_value_usd"].fillna(0)
-    opportunities = q(session, "audience_growth, active_sponsorship_value_usd",
+    opportunities = q(session, "audience_growth, active_sponsorship_value_usd, total_bouts",
                       "athletes.athlete_name, athletes.division, audience_trend.is_rising, commercial_status.is_under_sponsored",
                       "audience_growth DESC NULLS LAST", 10, where="is_rising AND is_under_sponsored")
     opportunities["active_sponsorship_value_usd"] = opportunities["active_sponsorship_value_usd"].fillna(0)
@@ -148,7 +148,8 @@ def run(session, recipient, model):
         "rising and under-sponsored": fmt(opportunities, {
             "athlete": ("athlete_name", str), "division": ("division", str),
             "audience growth": ("audience_growth", pct),
-            "active sponsorship value": ("active_sponsorship_value_usd", usd)}),
+            "active sponsorship value": ("active_sponsorship_value_usd", usd),
+            "fights in this dataset": ("total_bouts", count)}),
         "rising athletes": fmt(risers, {
             "athlete": ("athlete_name", str), "audience growth": ("audience_growth", pct),
             "pageviews in the last 3 months": ("audience_last_3m", count)}),
@@ -168,6 +169,9 @@ def run(session, recipient, model):
         "- Describe only what the numbers show. No claims about careers, records, titles, popularity or fan "
         "bases beyond the JSON (never say undefeated or champion).\n"
         "- Win rates cover only the fights in this dataset; say 'in this dataset' if you cite one.\n"
+        "- Recommend a sponsorship or investment action only for athletes with 5 or more fights in this "
+        "dataset. For an athlete with fewer than 5, say the sample is small and recommend monitoring, not "
+        "investing.\n"
         "- Sponsorship dollar values are synthetic: when you quote one, write '(demo data)' right after the "
         "number, and nowhere else.\n"
         "- Plain text. No bullets, numbering, headings or extra lines.\n\n"
@@ -201,7 +205,7 @@ def run(session, recipient, model):
   </td></tr>
   {section("This week's insights", f"<table role='presentation' width='100%' cellpadding='0' cellspacing='0'>{cards}</table>")}
   {section("Rising and under-sponsored", table(opportunities, [("athlete_name", "Athlete"), ("division", "Division"),
-      ("audience_growth", "Audience growth"), ("active_sponsorship_value_usd", "Active deals (demo)")],
+      ("audience_growth", "Audience growth"), ("active_sponsorship_value_usd", "Active deal value (demo)")],
       {"audience_growth": pct, "active_sponsorship_value_usd": usd}, good=("audience_growth",))
       if len(opportunities) else f"<p style='font:14px {FONT}'>None this week.</p>")}
   {section("Audience movers", table(risers, [("athlete_name", "Athlete"), ("audience_growth", "Growth"),
@@ -213,9 +217,8 @@ def run(session, recipient, model):
        "total_bouts": lambda v: f"{v:,.0f}"}))}
   <tr><td align='center' style='padding:36px 32px 8px 32px'>
     <div style='font:bold 18px {FONT};color:{INK};margin-bottom:6px'>Want to go deeper?</div>
-    <div style='font:14px {FONT};color:{MUTED};margin-bottom:18px'>Ask about any athlete in plain English. The agent answers from the same governed definitions as this brief, and only shows what your role is allowed to see.</div>
+    <div style='font:14px {FONT};color:{MUTED};margin-bottom:18px'>Ask about any athlete in plain English. The agent answers from the same governed definitions as this brief, and contract purse figures are visible to the talent finance role only.</div>
     {button(CTA_URL, CTA_LABEL)}
-    <div style='font:13px {FONT};color:{MUTED};margin-top:14px'>Or reply to this email to talk it through.</div>
   </td></tr>
   <tr><td style='padding:28px 32px;border-top:1px solid {LINE}'>
     <div style='font:12px {FONT};color:{MUTED};line-height:18px'>
